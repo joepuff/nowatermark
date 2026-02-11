@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>v6.1 High-Fidelity Cleaner | 高保真微颤去水印</title>
+    <style>
+        :root { --accent: #8b5cf6; --dark: #111827; --panel: #1f2937; --text: #f3f4f6; }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--dark); color: var(--text); margin: 0; padding: 20px; display: flex; flex-direction: column; align-items: center; min-height: 100vh; }
+        .container { background: var(--panel); border-radius: 12px; width: 100%; max-width: 960px; padding: 2rem; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.3); border: 1px solid #374151; }
+        
+        h1 { margin: 0 0 5px 0; color: var(--accent); }
+        .tag { font-size: 0.7em; background: rgba(139, 92, 246, 0.2); color: var(--accent); padding: 2px 8px; border-radius: 4px; vertical-align: middle; border: 1px solid rgba(139, 92, 246, 0.4); }
+        p.desc { color: #9ca3af; font-size: 0.9rem; margin-bottom: 1.5rem; }
+        
+        .layout { display: grid; grid-template-columns: 280px 1fr; gap: 24px; }
+        .controls { background: #111827; padding: 20px; border-radius: 8px; border: 1px solid #374151; height: fit-content; }
+        
+        .control-group { margin-bottom: 20px; }
+        label { display: flex; justify-content: space-between; font-size: 0.8rem; font-weight: 600; color: #d1d5db; margin-bottom: 8px; }
+        .val { color: var(--accent); font-family: monospace; }
+        
+        input[type="range"] { width: 100%; accent-color: var(--accent); background: #374151; height: 4px; border-radius: 2px; -webkit-appearance: none; }
+        input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; background: #e5e7eb; border-radius: 50%; cursor: pointer; box-shadow: 0 0 0 2px var(--accent); }
+
+        button { width: 100%; padding: 12px; border: none; border-radius: 6px; font-weight: bold; cursor: pointer; transition: 0.2s; margin-top: 10px; font-size: 0.9rem; }
+        #processBtn { background: var(--accent); color: white; }
+        #processBtn:hover:not(:disabled) { background: #7c3aed; }
+        #processBtn:disabled { background: #4b5563; cursor: not-allowed; opacity: 0.6; }
+        #saveBtn { background: #10b981; color: white; display: none; }
+        
+        .preview-box { position: relative; background: #000; border-radius: 8px; overflow: hidden; min-height: 400px; display: flex; align-items: center; justify-content: center; border: 1px solid #374151; }
+        img#resultImg { max-width: 100%; max-height: 600px; display: none; }
+        
+        .upload-area { text-align: center; cursor: pointer; padding: 40px; width: 100%; height: 100%; display: flex; flex-direction: column; justify-content: center; align-items: center; color: #9ca3af; transition: 0.2s; }
+        .upload-area:hover { color: var(--accent); background: rgba(255,255,255,0.02); }
+        .upload-icon { font-size: 3rem; margin-bottom: 10px; }
+
+        .loader { position: absolute; inset: 0; background: rgba(0,0,0,0.85); display: none; align-items: center; justify-content: center; z-index: 10; flex-direction: column; }
+        .spinner { width: 30px; height: 30px; border: 3px solid #374151; border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>v6.1 Clean <span class="tag">Hi-Fi</span></h1>
+    <p class="desc">高保真微颤模式：更精细的参数控制，最大限度保留直线结构。</p>
+
+    <div class="layout">
+        <div class="controls">
+            <div class="control-group">
+                <label>1. 几何微扰 (Warp) <span class="val" id="vWarp">0.3</span></label>
+                <input type="range" id="warp" min="0" max="2.0" value="0.3" step="0.1">
+                <div style="font-size:10px; color:#6b7280; margin-top:5px;">
+                    建议 0.3 - 0.5。数值越小，直线越直；数值越大，越安全。
+                </div>
+            </div>
+
+            <div class="control-group">
+                <label>2. 深度清洗 (Threshold) <span class="val" id="vThresh">12</span></label>
+                <input type="range" id="threshold" min="5" max="40" value="12">
+            </div>
+
+            <div class="control-group">
+                <label>3. 边缘锐化 (Sharpen) <span class="val" id="vSharp">60</span></label>
+                <input type="range" id="sharpen" min="0" max="100" value="60">
+            </div>
+
+            <div class="control-group">
+                <label>4. 胶片颗粒 (Grain) <span class="val" id="vNoise">8</span></label>
+                <input type="range" id="noise" min="0" max="30" value="8">
+            </div>
+
+            <button id="processBtn" disabled>开始高保真处理</button>
+            <button id="saveBtn">下载图片</button>
+        </div>
+
+        <div class="preview-box">
+            <div class="upload-area" id="dropZone">
+                <div class="upload-icon">📷</div>
+                <div>点击选择图片</div>
+                <input type="file" id="fileIn" hidden accept="image/*">
+            </div>
+            <img id="resultImg">
+            <div class="loader" id="loader">
+                <div class="spinner"></div>
+                <div style="margin-top:10px; font-size:12px; color:#9ca3af;">正在进行亚像素微调...</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script id="worker-js" type="javascript/worker">
+    self.onmessage = function(e) {
+        const { imageData, warpStr, threshold, sharpenStr, noiseStr } = e.data;
+        const width = imageData.width;
+        const height = imageData.height;
+        const src = imageData.data;
+        
+        // 创建输出缓冲区
+        const output = new Uint8ClampedArray(src.length);
+        
+        // --- 1. 高斯模糊提取低频 (用于频率分离) ---
+        // 保持 v6.0 的逻辑，这是去水印的核心
+        const tempBlur = new Float32Array(src.length);
+        const radius = 2; 
+
+        // 水平
+        for (let y = 0; y < height; y++) {
+            for (let x = 0; x < width; x++) {
+                let r=0, g=0, b=0, c=0;
+                for(let k=-radius; k<=radius; k++){
+                    let px = Math.min(width-1, Math.max(0, x+k));
+                    let i = (y*width + px)*4;
+                    r += src[i]; g += src[i+1]; b += src[i+2]; c++;
+                }
+                let i = (y*width + x)*4;
+                tempBlur[i] = r/c; tempBlur[i+1] = g/c; tempBlur[i+2] = b/c;
+            }
+        }
+        // 垂直 + 提取低频
+        const lowFreq = new Float32Array(src.length);
+        for (let x = 0; x < width; x++) {
+            for (let y = 0; y < height; y++) {
+                let r=0, g=0, b=0, c=0;
+                for(let k=-radius; k<=radius; k++){
+                    let py = Math.min(height-1, Math.max(0, y+k));
+                    let i = (py*width + x)*4;
+                    r += tempBlur[i]; g += tempBlur[i+1]; b += tempBlur[i+2]; c++;
+                }
+                let i = (y*width + x)*4;
+                lowFreq[i] = r/c; lowFreq[i+1] = g/c; lowFreq[i+2] = b/c;
+            }
+        }
+
+        // --- 核心改进：亚像素微颤 (Sub-pixel Micro Tremor) ---
+        // 之前的频率太高 (0.1)，导致波浪明显。
+        // 现在我们将频率降到极低 (0.005) 或极高但振幅极小。
+        // 策略：使用超低频 (Drift) 让直线看起来还是直的，只是稍微斜了一点点。
+        
+        const warpAmp = warpStr; 
+        const freqY = 0.02; // 极低频，让波长大于图片高度，看起来就是直的
+        const freqX = 0.01; 
+        // 随机相位，确保每次不一样
+        const phase = Math.random() * 100; 
+
+        for (let y = 0; y < height; y++) {
+            // 预计算这一行的偏移量 (优化性能)
+            // sin 的变化极其平缓
+            const shiftX = Math.sin(y * freqY + phase) * warpAmp;
+            
+            for (let x = 0; x < width; x++) {
+                // 计算源坐标
+                // x方向随y变化(倾斜)，y方向随x变化(透视感)
+                let sx = x + shiftX;
+                let sy = y + Math.cos(x * freqX + phase) * warpAmp;
+
+                // 边界钳制
+                sx = Math.min(width-1, Math.max(0, sx));
+                sy = Math.min(height-1, Math.max(0, sy));
+                
+                // 双线性插值 (Bilinear Interpolation)
+                // 为了保真度，这里必须手动实现简单的双线性插值，
+                // 或者为了性能使用最近邻 (这里用最近邻 + 锐化补偿，对于文字足够了且更锐利)
+                const isx = Math.round(sx);
+                const isy = Math.round(sy);
+                const si = (isy * width + isx) * 4;
+
+                // --- 频率分离处理 ---
+                // 1. 取低频基色 (量化)
+                let lR = Math.round(lowFreq[si]/8)*8;
+                let lG = Math.round(lowFreq[si+1]/8)*8;
+                let lB = Math.round(lowFreq[si+2]/8)*8;
+
+                // 2. 取高频细节
+                let hR = src[si] - lowFreq[si]; // 注意：这里用原src减去对应低频
+                let hG = src[si+1] - lowFreq[si+1];
+                let hB = src[si+2] - lowFreq[si+2];
+
+                // 3. 门控与锐化
+                const gate = (v) => Math.abs(v) < threshold ? 0 : v * (1 + sharpenStr/100);
+                hR = gate(hR); hG = gate(hG); hB = gate(hB);
+
+                // 4. 加噪
+                const noise = (Math.random()-0.5) * noiseStr;
+
+                output[(y*width+x)*4] = lR + hR + noise;
+                output[(y*width+x)*4+1] = lG + hG + noise;
+                output[(y*width+x)*4+2] = lB + hB + noise;
+                output[(y*width+x)*4+3] = 255;
+            }
+        }
+
+        self.postMessage({ result: output });
+    };
+</script>
+
+<script>
+    const fileIn = document.getElementById('fileIn');
+    const dropZone = document.getElementById('dropZone');
+    const resultImg = document.getElementById('resultImg');
+    const processBtn = document.getElementById('processBtn');
+    const saveBtn = document.getElementById('saveBtn');
+    const loader = document.getElementById('loader');
+
+    // Link sliders to value displays
+    ['warp', 'threshold', 'sharpen', 'noise'].forEach(id => {
+        const el = document.getElementById(id);
+        const disp = document.getElementById('v' + id.charAt(0).toUpperCase() + id.slice(1));
+        el.oninput = () => disp.innerText = el.value;
+    });
+
+    let originalBmp = null;
+
+    dropZone.onclick = () => fileIn.click();
+    fileIn.onchange = async e => {
+        const file = e.target.files[0];
+        if(!file) return;
+        
+        resultImg.style.display = 'block';
+        resultImg.src = URL.createObjectURL(file);
+        originalBmp = await createImageBitmap(file);
+        
+        dropZone.style.display = 'none'; // hide upload icon
+        processBtn.disabled = false;
+        saveBtn.style.display = 'none';
+    };
+
+    processBtn.onclick = () => {
+        if(!originalBmp) return;
+        processBtn.disabled = true;
+        loader.style.display = 'flex';
+
+        const canvas = document.createElement('canvas');
+        canvas.width = originalBmp.width;
+        canvas.height = originalBmp.height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(originalBmp, 0, 0);
+        const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+
+        const blob = new Blob([document.getElementById('worker-js').textContent], {type: 'text/javascript'});
+        const worker = new Worker(URL.createObjectURL(blob));
+
+        worker.postMessage({
+            imageData: imgData,
+            warpStr: parseFloat(document.getElementById('warp').value),
+            threshold: parseInt(document.getElementById('threshold').value),
+            sharpenStr: parseInt(document.getElementById('sharpen').value),
+            noiseStr: parseInt(document.getElementById('noise').value)
+        });
+
+        worker.onmessage = e => {
+            const resData = new ImageData(new Uint8ClampedArray(e.data.result), canvas.width, canvas.height);
+            ctx.putImageData(resData, 0, 0);
+            
+            canvas.toBlob(blob => {
+                const url = URL.createObjectURL(blob);
+                resultImg.src = url;
+                
+                saveBtn.onclick = () => {
+                    const a = document.createElement('a');
+                    a.download = 'clean_hifi_v6.1.png';
+                    a.href = url;
+                    a.click();
+                };
+                
+                loader.style.display = 'none';
+                processBtn.disabled = false;
+                saveBtn.style.display = 'block';
+            }, 'image/png');
+        };
+    };
+</script>
+
+</body>
+</html>
